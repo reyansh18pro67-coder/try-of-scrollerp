@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<title>Camera Scale – Measure</title>
+<style>
+  /* ===== RESET & BASE ===== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0f;
+    --card: #18181c;
+    --accent: #00e5c8;
+    --accent2: #7c5cfc;
+    --red: #ff4d6d;
+    --text: #f0f0f5;
+    --muted: #888;
+    --border: #2a2a35;
+    --glow: 0 0 18px #00e5c880;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  /* ===== TOP BAR ===== */
+  .topbar {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px 8px;
+  }
+  .topbar .logo {
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .topbar .logo svg { width:22px; height:22px; }
+  .topbar .unit-toggle {
+    display: flex;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .topbar .unit-toggle button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    padding: 5px 14px;
+    cursor: pointer;
+    font-size: .82rem;
+    font-weight: 600;
+    transition: all .2s;
+  }
+  .topbar .unit-toggle button.active {
+    background: var(--accent);
+    color: #000;
+    border-radius: 20px;
+  }
+
+  /* ===== CAMERA AREA ===== */
+  .cam-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    aspect-ratio: 3/4;
+    background: #050508;
+    overflow: hidden;
+    border-bottom: 2px solid var(--border);
+  }
+  #videoEl {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .cam-overlay {
+    position: absolute; inset: 0;
+    pointer-events: none;
+  }
+  /* Corner brackets */
+  .bracket {
+    position: absolute;
+    width: 34px; height: 34px;
+    border-color: var(--accent);
+    border-style: solid;
+    opacity: .85;
+  }
+  .bracket.tl { top:16px; left:16px; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+  .bracket.tr { top:16px; right:16px; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+  .bracket.bl { bottom:16px; left:16px; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+  .bracket.br { bottom:16px; right:16px; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+
+  /* Crosshair */
+  .crosshair {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px; height: 44px;
+  }
+  .crosshair::before, .crosshair::after {
+    content: '';
+    position: absolute;
+    background: var(--accent);
+    opacity: .75;
+  }
+  .crosshair::before { width: 2px; height: 100%; left: 50%; transform: translateX(-50%); }
+  .crosshair::after  { width: 100%; height: 2px; top: 50%; transform: translateY(-50%); }
+
+  /* Ruler left */
+  .ruler-left {
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 8px 0;
+    background: rgba(0,0,0,.35);
+  }
+  .ruler-left .tick { display: flex; align-items: center; }
+  .ruler-left .tick span {
+    font-size: .42rem;
+    color: var(--accent);
+    opacity: .7;
+    padding-left: 2px;
+    line-height: 1;
+  }
+  .ruler-left .tick::after {
+    content: '';
+    display: block;
+    height: 1px;
+    background: var(--accent);
+    opacity: .45;
+    margin-left: 2px;
+  }
+  .ruler-left .tick.major::after { width: 12px; opacity: .85; }
+  .ruler-left .tick.minor::after { width: 6px; }
+
+  /* Ruler bottom */
+  .ruler-bottom {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 26px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 0 8px 4px;
+    background: rgba(0,0,0,.35);
+  }
+  .ruler-bottom .btick { display: flex; flex-direction: column; align-items: center; }
+  .ruler-bottom .btick span {
+    font-size: .42rem; color: var(--accent); opacity: .7; margin-bottom: 2px;
+  }
+  .ruler-bottom .btick::after {
+    content: ''; display: block;
+    width: 1px; background: var(--accent); opacity: .45;
+  }
+  .ruler-bottom .btick.major::after { height: 12px; opacity: .85; }
+  .ruler-bottom .btick.minor::after { height: 6px; }
+
+  /* Object outline (animated) */
+  #objectOutline {
+    position: absolute;
+    border: 2px dashed var(--accent);
+    border-radius: 8px;
+    pointer-events: none;
+    transition: all 0.4s cubic-bezier(.4,2,.6,1);
+    box-shadow: 0 0 10px #00e5c840;
+    display: none;
+  }
+  /* Dimension labels */
+  .dim-label {
+    position: absolute;
+    background: rgba(0,229,200,.15);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-size: .68rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 10px;
+    pointer-events: none;
+    display: none;
+    backdrop-filter: blur(4px);
+  }
+  #dimW { bottom: 30px; }
+  #dimH { left: 34px; }
+
+  /* No camera msg */
+  .no-cam {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 12px; background: #080810;
+    color: var(--muted); font-size: .9rem; text-align: center; padding: 20px;
+  }
+  .no-cam svg { opacity:.4; }
+
+  /* ===== WEIGHT DISPLAY CARD ===== */
+  .weight-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    padding: 18px 20px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .weight-main {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .weight-num {
+    font-size: 3.6rem;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -2px;
+    background: linear-gradient(120deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    transition: all .3s;
+  }
+  .weight-unit {
+    font-size: 1.1rem;
+    color: var(--muted);
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+  .weight-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .stability-badge {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: .72rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 12px;
+    background: rgba(0,229,200,.12);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    transition: all .3s;
+  }
+  .stability-badge.unstable {
+    background: rgba(255,77,109,.1);
+    color: var(--red);
+    border-color: var(--red);
+  }
+  .stability-badge .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1.2s infinite;
+  }
+  .stability-badge.unstable .dot { background: var(--red); }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.7)} }
+
+  .tare-val { font-size: .72rem; color: var(--muted); }
+
+  /* ===== GAUGE BAR ===== */
+  .gauge-wrap {
+    width: 100%;
+    max-width: 420px;
+    padding: 0 20px;
+    margin-top: 2px;
+  }
+  .gauge-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: .7rem;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .gauge-bar-bg {
+    width: 100%;
+    height: 8px;
+    background: #25252f;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .gauge-bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width .4s cubic-bezier(.4,2,.6,1);
+    box-shadow: var(--glow);
+    width: 0%;
+  }
+
+  /* ===== MEASUREMENTS ROW ===== */
+  .measurements {
+    width: 100%;
+    max-width: 420px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+  .meas-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 10px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .meas-card .m-icon { font-size: 1.1rem; }
+  .meas-card .m-val {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .meas-card .m-label { font-size: .6rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+
+  /* ===== SCALE ANALOG ===== */
+  .analog-wrap {
+    width: 100%;
+    max-width: 420px;
+    padding: 6px 18px 4px;
+  }
+  .analog-scale {
+    position: relative;
+    height: 36px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .scale-ticks {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    padding: 0 8px 4px;
+    justify-content: space-between;
+  }
+  .stk {
+    width: 1px;
+    background: var(--border);
+  }
+  .stk.major { height: 18px; background: #3a3a4a; }
+  .stk.minor { height: 9px; }
+  .scale-needle {
+    position: absolute;
+    top: 0;
+    width: 3px;
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    box-shadow: var(--glow);
+    transition: left .4s cubic-bezier(.4,2,.6,1);
+    left: 0%;
+  }
+  .scale-needle::after {
+    content: '';
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 9px; height: 9px;
+    background: var(--accent);
+    border-radius: 50%;
+    box-shadow: var(--glow);
+  }
+  .analog-labels {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 10px 0;
+    font-size: .6rem;
+    color: var(--muted);
+  }
+
+  /* ===== CONTROL BUTTONS ===== */
+  .controls {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    gap: 10px;
+    padding: 6px 12px 20px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    flex: 1;
+    min-width: 80px;
+    padding: 12px 8px;
+    border: none;
+    border-radius: 14px;
+    font-size: .82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all .18s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    letter-spacing: .04em;
+  }
+  .btn:active { transform: scale(.95); }
+  .btn-tare {
+    background: rgba(124,92,252,.15);
+    color: var(--accent2);
+    border: 1.5px solid var(--accent2);
+  }
+  .btn-tare:hover { background: rgba(124,92,252,.28); }
+  .btn-capture {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff;
+    box-shadow: 0 4px 18px #7c5cfc55;
+    flex: 1.8;
+  }
+  .btn-capture:hover { filter: brightness(1.08); }
+  .btn-reset {
+    background: rgba(255,77,109,.12);
+    color: var(--red);
+    border: 1.5px solid var(--red);
+  }
+  .btn-reset:hover { background: rgba(255,77,109,.25); }
+
+  /* ===== LOG ===== */
+  .log-section {
+    width: 100%;
+    max-width: 420px;
+    padding: 0 12px 30px;
+  }
+  .log-header {
+    font-size: .75rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .log-item {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: .8rem;
+    animation: slideIn .25s ease;
+  }
+  @keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
+  .log-item .log-weight { font-weight: 800; color: var(--accent); }
+  .log-item .log-time { color: var(--muted); font-size: .7rem; }
+  .log-item .log-dim { color: var(--accent2); font-size: .7rem; }
+
+  /* ===== SCROLLBAR ===== */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* ===== FLASH ===== */
+  .flash {
+    position: fixed; inset: 0;
+    background: #fff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 9999;
+    transition: opacity .1s;
+  }
+  .flash.go { opacity: .45; }
+
+  /* ===== STATUS BAR ===== */
+  .statusbar {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 18px 0;
+    font-size: .65rem;
+    color: var(--muted);
+  }
+  .statusbar .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1.2s infinite;
+    display: inline-block;
+    margin-right: 5px;
+  }
+
+  /* Motion sensor bar */
+  .sensor-bar {
+    width: 100%;
+    max-width: 420px;
+    padding: 4px 12px 0;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: .68rem;
+    color: var(--muted);
+  }
+  .sensor-bars { display: flex; gap: 2px; align-items: flex-end; height: 16px; }
+  .sbar {
+    width: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    transition: height .2s, background .2s;
+  }
+
+  @media (max-width:380px) {
+    .weight-num { font-size: 2.8rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="flash" id="flash"></div>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <path d="M12 3C8 3 4 7 4 12s3 7 8 7 8-3 8-7-4-9-8-9z"/>
+      <path d="M12 8v4l2.5 2.5"/>
+      <path d="M3 3l18 18"/>
+    </svg>
+    CamScale
+  </div>
+  <div class="unit-toggle">
+    <button class="active" onclick="setUnit('g')">g</button>
+    <button onclick="setUnit('kg')">kg</button>
+    <button onclick="setUnit('oz')">oz</button>
+    <button onclick="setUnit('lb')">lb</button>
+  </div>
+</div>
+
+<!-- STATUS BAR -->
+<div class="statusbar">
+  <span><span class="live-dot"></span>LIVE</span>
+  <span id="statusMsg">Point camera at object</span>
+  <span id="fpsDisplay">-- FPS</span>
+</div>
+
+<!-- SENSOR BAR -->
+<div class="sensor-bar">
+  <span>Motion:</span>
+  <div class="sensor-bars" id="motionBars">
+    <div class="sbar" id="sb0" style="height:4px"></div>
+    <div class="sbar" id="sb1" style="height:4px"></div>
+    <div class="sbar" id="sb2" style="height:4px"></div>
+    <div class="sbar" id="sb3" style="height:4px"></div>
+    <div class="sbar" id="sb4" style="height:4px"></div>
+  </div>
+  <span id="motionLabel">Stable</span>
+  &nbsp;|&nbsp;
+  <span>Confidence: <b id="confVal" style="color:var(--accent)">0%</b></span>
+</div>
+
+<!-- CAMERA AREA -->
+<div class="cam-wrapper">
+  <video id="videoEl" autoplay playsinline muted></video>
+
+  <div class="cam-overlay">
+    <div class="bracket tl"></div>
+    <div class="bracket tr"></div>
+    <div class="bracket bl"></div>
+    <div class="bracket br"></div>
+    <div class="crosshair"></div>
+  </div>
+
+  <!-- Ruler Left -->
+  <div class="ruler-left" id="rulerLeft"></div>
+  <!-- Ruler Bottom -->
+  <div class="ruler-bottom" id="rulerBottom"></div>
+
+  <!-- Object outline -->
+  <div id="objectOutline"></div>
+  <div class="dim-label" id="dimW"></div>
+  <div class="dim-label" id="dimH"></div>
+
+  <!-- No camera fallback -->
+  <div class="no-cam" id="noCamMsg" style="display:none">
+    <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="1.5">
+      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+      <circle cx="12" cy="13" r="4"/>
+    </svg>
+    <span>Camera access denied.<br>Grant camera permission and reload.</span>
+    <button onclick="startCamera()" style="background:var(--accent);color:#000;border:none;padding:9px 22px;border-radius:10px;font-weight:700;cursor:pointer;margin-top:4px;">Retry</button>
+  </div>
+</div>
+
+<!-- WEIGHT DISPLAY CARD -->
+<div class="weight-card">
+  <div class="weight-main">
+    <div class="weight-num" id="weightDisplay">0.0</div>
+    <div class="weight-unit" id="unitDisplay">g</div>
+  </div>
+  <div class="weight-meta">
+    <div class="stability-badge" id="stabilityBadge">
+      <div class="dot"></div>
+      <span id="stabilityText">Stable</span>
+    </div>
+    <div class="tare-val">Tare: <span id="tareDisplay">0.0</span> <span id="tareUnit">g</span></div>
+  </div>
+</div>
+
+<!-- GAUGE BAR -->
+<div class="gauge-wrap">
+  <div class="gauge-label">
+    <span>0</span>
+    <span id="gaugeMax">500g</span>
+  </div>
+  <div class="gauge-bar-bg">
+    <div class="gauge-bar-fill" id="gaugeFill"></div>
+  </div>
+</div>
+
+<!-- MEASUREMENTS ROW -->
+<div class="measurements">
+  <div class="meas-card">
+    <div class="m-icon">📐</div>
+    <div class="m-val" id="widthVal">--</div>
+    <div class="m-label">Width cm</div>
+  </div>
+  <div class="meas-card">
+    <div class="m-icon">📏</div>
+    <div class="m-val" id="heightVal">--</div>
+    <div class="m-label">Height cm</div>
+  </div>
+  <div class="meas-card">
+    <div class="m-icon">⬛</div>
+    <div class="m-val" id="areaVal">--</div>
+    <div class="m-label">Area cm²</div>
+  </div>
+</div>
+
+<!-- ANALOG SCALE -->
+<div class="analog-wrap">
+  <div class="analog-scale">
+    <div class="scale-ticks" id="scaleTicks"></div>
+    <div class="scale-needle" id="scaleNeedle"></div>
+  </div>
+  <div class="analog-labels" id="analogLabels"></div>
+</div>
+
+<!-- CONTROL BUTTONS -->
+<div class="controls">
+  <button class="btn btn-tare" onclick="doTare()">⚖️ TARE</button>
+  <button class="btn btn-capture" onclick="doCapture()">📸 CAPTURE</button>
+  <button class="btn btn-reset" onclick="doReset()">🗑 RESET</button>
+</div>
+
+<!-- LOG -->
+<div class="log-section">
+  <div class="log-header">📋 Measurement Log</div>
+  <div class="log-list" id="logList">
+    <div style="color:var(--muted);font-size:.78rem;text-align:center;padding:10px">No measurements yet.</div>
+  </div>
+</div>
+
+<script>
+// ===================== STATE =====================
+let currentUnit = 'g';
+let rawWeight = 0;       // grams (simulated)
+let smoothWeight = 0;
+let tareWeight = 0;
+let isStable = true;
+let motionLevel = 0;
+let confidence = 0;
+let logEntries = [];
+let lastFrameTime = Date.now();
+let frameCount = 0;
+let fps = 0;
+let objectDetected = false;
+let detectedW = 0, detectedH = 0;  // cm
+let scanPhase = 0;
+let scanInterval = null;
+let videoStream = null;
+
+const MAX_G = { g:500, kg:0.5, oz:17.64, lb:1.1 };
+const unitFactors = { g:1, kg:0.001, oz:0.035274, lb:0.002205 };
+
+// ===================== CAMERA =====================
+async function startCamera() {
+  const vid = document.getElementById('videoEl');
+  const noMsg = document.getElementById('noCamMsg');
+  noMsg.style.display = 'none';
+  try {
+    if (videoStream) { videoStream.getTracks().forEach(t=>t.stop()); }
+    videoStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } }
+    });
+    vid.srcObject = videoStream;
+    setStatus('Camera active – scan object');
+  } catch(e) {
+    noMsg.style.display = 'flex';
+    setStatus('Camera unavailable – demo mode');
+    startDemoMode();
+  }
+}
+
+// ===================== RULERS =====================
+function buildRulers() {
+  const rl = document.getElementById('rulerLeft');
+  const rb = document.getElementById('rulerBottom');
+  rl.innerHTML = '';
+  rb.innerHTML = '';
+  const steps = 20;
+  for (let i = 0; i <= steps; i++) {
+    const d = document.createElement('div');
+    d.className = 'tick ' + (i % 5 === 0 ? 'major' : 'minor');
+    if (i % 5 === 0) {
+      const s = document.createElement('span');
+      s.textContent = (steps - i) * 1;
+      d.appendChild(s);
+    }
+    rl.appendChild(d);
+  }
+  for (let i = 0; i <= steps; i++) {
+    const d = document.createElement('div');
+    d.className = 'btick ' + (i % 5 === 0 ? 'major' : 'minor');
+    if (i % 5 === 0) {
+      const s = document.createElement('span');
+      s.textContent = i * 1;
+      d.appendChild(s);
+    }
+    rb.appendChild(d);
+  }
+}
+
+// ===================== ANALOG SCALE =====================
+function buildAnalogScale() {
+  const ticks = document.getElementById('scaleTicks');
+  const labels = document.getElementById('analogLabels');
+  ticks.innerHTML = '';
+  labels.innerHTML = '';
+  const total = 50;
+  for (let i = 0; i <= total; i++) {
+    const d = document.createElement('div');
+    d.className = 'stk ' + (i % 5 === 0 ? 'major' : 'minor');
+    ticks.appendChild(d);
+  }
+  const labelVals = [0, 100, 200, 300, 400, 500];
+  labelVals.forEach(v => {
+    const s = document.createElement('span');
+    s.textContent = v+'g';
+    labels.appendChild(s);
+  });
+}
+
+// ===================== SIMULATION =====================
+let simState = {
+  baseW: 0, targetW: 0, wobble: 0,
+  objW: 0, objH: 0, objX: 0, objY: 0,
+  detected: false, confidence: 0,
+  phase: 0, phaseTick: 0
+};
+
+function randomBetween(a,b) { return a + Math.random()*(b-a); }
+
+function startScan() {
+  simState.phase = 0;
+  simState.phaseTick = 0;
+  simState.confidence = 0;
+  simState.detected = false;
+  scanPhase = 0;
+  confidence = 0;
+}
+
+function simStep() {
+  simState.phaseTick++;
+
+  // Phase 0: scanning (0-60 ticks)
+  if (simState.phase === 0) {
+    simState.confidence = Math.min(100, simState.phaseTick * 1.7);
+    if (simState.phaseTick > 60) {
+      simState.phase = 1;
+      simState.phaseTick = 0;
+      simState.objW = randomBetween(4, 14);
+      simState.objH = randomBetween(3, 10);
+      simState.objX = randomBetween(15, 30);
+      simState.objY = randomBetween(15, 25);
+      simState.detected = true;
+      simState.targetW = randomBetween(30, 400);
+      simState.baseW = simState.targetW;
+    }
+  }
+  // Phase 1: holding
+  else if (simState.phase === 1) {
+    simState.confidence = 100;
+    // drift slightly
+    if (simState.phaseTick % 80 === 0) {
+      simState.targetW = simState.baseW + randomBetween(-8, 8);
+    }
+    if (simState.phaseTick > 400) {
+      simState.phase = 2;
+      simState.phaseTick = 0;
+    }
+  }
+  // Phase 2: object removed, reset
+  else if (simState.phase === 2) {
+    simState.confidence = Math.max(0, 100 - simState.phaseTick * 2);
+    simState.targetW = Math.max(0, simState.targetW - 8);
+    if (simState.phaseTick > 60) {
+      simState.phase = 0;
+      simState.phaseTick = 0;
+      simState.detected = false;
+      simState.targetW = 0;
+      simState.baseW = 0;
+    }
+  }
+
+  // Wobble
+  simState.wobble = Math.sin(Date.now()*0.05) * 1.5 + (Math.random()-0.5)*1.2;
+  rawWeight = Math.max(0, simState.targetW + simState.wobble);
+  confidence = simState.confidence;
+  objectDetected = simState.detected;
+  detectedW = simState.objW;
+  detectedH = simState.objH;
+}
+
+function startDemoMode() {
+  startScan();
+  setInterval(simStep, 50);
+}
+
+// ===================== MAIN LOOP =====================
+function mainLoop() {
+  // Smooth weight
+  smoothWeight += (rawWeight - smoothWeight) * 0.12;
+  const display = Math.max(0, smoothWeight - tareWeight);
+  const converted = display * unitFactors[currentUnit];
+  const maxVal = MAX_G[currentUnit];
+
+  // Stability detection
+  const diff = Math.abs(rawWeight - smoothWeight);
+  motionLevel = Math.min(5, diff * 1.2);
+  isStable = diff < 2.5 && motionLevel < 1.5;
+
+  // Update weight display
+  document.getElementById('weightDisplay').textContent =
+    currentUnit === 'g' || currentUnit === 'oz'
+      ? converted.toFixed(1)
+      : converted.toFixed(3);
+  document.getElementById('unitDisplay').textContent = currentUnit;
+
+  // Gauge
+  const pct = Math.min(100, (converted / maxVal) * 100);
+  document.getElementById('gaugeFill').style.width = pct + '%';
+  document.getElementById('gaugeMax').textContent =
+    MAX_G[currentUnit] + currentUnit;
+
+  // Needle
+  document.getElementById('scaleNeedle').style.left =
+    Math.min(96, pct) + '%';
+
+  // Stability badge
+  const badge = document.getElementById('stabilityBadge');
+  const st = document.getElementById('stabilityText');
+  if (isStable) {
+    badge.classList.remove('unstable');
+    st.textContent = 'Stable';
+  } else {
+    badge.classList.add('unstable');
+    st.textContent = 'Unstable';
+  }
+
+  // Confidence
+  document.getElementById('confVal').textContent = Math.round(confidence) + '%';
+
+  // Motion bars
+  for (let i=0;i<5;i++) {
+    const bar = document.getElementById('sb'+i);
+    const h = motionLevel > i ? Math.round(randomBetween(6,16)) : 4;
+    bar.style.height = h+'px';
+    bar.style.background = motionLevel > 2 ? 'var(--red)' : 'var(--accent)';
+  }
+  document.getElementById('motionLabel').textContent =
+    motionLevel < 1 ? 'Stable' : motionLevel < 3 ? 'Moving' : 'Shaking';
+  document.getElementById('motionLabel').style.color =
+    motionLevel < 1 ? 'var(--accent)' : motionLevel < 3 ? '#ffd166' : 'var(--red)';
+
+  // Object outline
+  const outline = document.getElementById('objectOutline');
+  const dimW = document.getElementById('dimW');
+  const dimH = document.getElementById('dimH');
+  if (objectDetected && confidence > 40) {
+    const camW = document.querySelector('.cam-wrapper').offsetWidth;
+    const camH = document.querySelector('.cam-wrapper').offsetHeight;
+    const pxPerCm = camW / 20;
+    const wPx = detectedW * pxPerCm;
+    const hPx = detectedH * pxPerCm;
+    const xPx = simState.objX * (camW/100) + 28;
+    const yPx = simState.objY * (camH/100);
+
+    outline.style.display = 'block';
+    outline.style.left = xPx+'px';
+    outline.style.top = yPx+'px';
+    outline.style.width = wPx+'px';
+    outline.style.height = hPx+'px';
+
+    document.getElementById('widthVal').textContent = detectedW.toFixed(1);
+    document.getElementById('heightVal').textContent = detectedH.toFixed(1);
+    document.getElementById('areaVal').textContent = (detectedW*detectedH).toFixed(1);
+
+    dimW.style.display = 'block';
+    dimW.textContent = detectedW.toFixed(1)+'cm';
+    dimW.style.left = (xPx + wPx/2 - 24)+'px';
+    dimW.style.top = (yPx + hPx + 4)+'px';
+
+    dimH.style.display = 'block';
+    dimH.textContent = detectedH.toFixed(1)+'cm';
+    dimH.style.left = (xPx - 44)+'px';
+    dimH.style.top = (yPx + hPx/2 - 10)+'px';
+  } else {
+    outline.style.display = 'none';
+    dimW.style.display = 'none';
+    dimH.style.display = 'none';
+    document.getElementById('widthVal').textContent = '--';
+    document.getElementById('heightVal').textContent = '--';
+    document.getElementById('areaVal').textContent = '--';
+  }
+
+  // FPS
+  frameCount++;
+  const now = Date.now();
+  if (now - lastFrameTime >= 1000) {
+    fps = frameCount;
+    frameCount = 0;
+    lastFrameTime = now;
+    document.getElementById('fpsDisplay').textContent = fps + ' FPS';
+  }
+
+  requestAnimationFrame(mainLoop);
+}
+
+// ===================== CONTROLS =====================
+function setUnit(u) {
+  currentUnit = u;
+  document.querySelectorAll('.unit-toggle button').forEach(b => {
+    b.classList.toggle('active', b.textContent === u);
+  });
+  document.getElementById('tareUnit').textContent = u;
+  updateTareDisplay();
+}
+
+function updateTareDisplay() {
+  const t = tareWeight * unitFactors[currentUnit];
+  document.getElementById('tareDisplay').textContent =
+    currentUnit === 'g' || currentUnit === 'oz' ? t.toFixed(1) : t.toFixed(3);
+}
+
+function doTare() {
+  tareWeight = smoothWeight;
+  updateTareDisplay();
+  flashEffect();
+  setStatus('Tare set ✓');
+}
+
+function doCapture() {
+  flashEffect();
+  const w = Math.max(0, smoothWeight - tareWeight);
+  const converted = w * unitFactors[currentUnit];
+  const val = currentUnit==='g'||currentUnit==='oz'
+    ? converted.toFixed(1) : converted.toFixed(3);
+  const dimStr = objectDetected
+    ? detectedW.toFixed(1)+'×'+detectedH.toFixed(1)+' cm'
+    : '--';
+  const entry = { weight: val, unit: currentUnit, dim: dimStr, time: new Date().toLocaleTimeString() };
+  logEntries.unshift(entry);
+  renderLog();
+  setStatus('Captured: '+val+currentUnit);
+}
+
+function doReset() {
+  rawWeight = 0;
+  smoothWeight = 0;
+  tareWeight = 0;
+  logEntries = [];
+  renderLog();
+  simState.phase = 0;
+  simState.phaseTick = 0;
+  simState.detected = false;
+  simState.targetW = 0;
+  simState.baseW = 0;
+  objectDetected = false;
+  confidence = 0;
+  updateTareDisplay();
+  setStatus('Reset complete');
+}
+
+function renderLog() {
+  const el = document.getElementById('logList');
+  if (logEntries.length === 0) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:.78rem;text-align:center;padding:10px">No measurements yet.</div>';
+    return;
+  }
+  el.innerHTML = logEntries.map((e,i) => `
+    <div class="log-item">
+      <span>#${logEntries.length - i} &nbsp;<span class="log-weight">${e.weight} ${e.unit}</span></span>
+      <span class="log-dim">${e.dim}</span>
+      <span class="log-time">${e.time}</span>
+    </div>
+  `).join('');
+}
+
+function flashEffect() {
+  const f = document.getElementById('flash');
+  f.classList.add('go');
+  setTimeout(()=>f.classList.remove('go'), 180);
+}
+
+function setStatus(msg) {
+  document.getElementById('statusMsg').textContent = msg;
+}
+
+// ===================== INIT =====================
+buildRulers();
+buildAnalogScale();
+startCamera().catch(()=>startDemoMode());
+startDemoMode(); // always run simulation (camera is for view only)
+mainLoop();
+</script>
+</body>
+</html>
